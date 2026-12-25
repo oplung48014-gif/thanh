@@ -3,13 +3,14 @@
 // Cache chỉ dành riêng cho scope của app, tránh xóa cache của site GitHub Pages khác.
 const ROOT = new URL('./', self.registration.scope);
 const CACHE_PREFIX = 'scan-pdf:' + ROOT.pathname + ':';
-const CACHE_NAME = CACHE_PREFIX + 'v1';
+const CACHE_NAME = CACHE_PREFIX + 'v2';
 const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 const localURL = path => new URL(path, ROOT).href;
 const LOCAL_JSPDF = localURL('./vendor/jspdf.umd.min.js');
 const APP_SHELL = [
   localURL('./'),
   localURL('./index.html'),
+  localURL('./scan-geometry.js'),
   localURL('./manifest.webmanifest'),
   localURL('./icons/icon-192.png'),
   localURL('./icons/icon-512.png'),

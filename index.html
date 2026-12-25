@@ -66,13 +66,42 @@ select,input[type=text]{font:inherit;color:var(--ink);background:var(--bg);borde
 #status{color:var(--muted);font-size:14px;min-height:1.5em}
 #status.err{color:var(--danger)}
 [hidden]{display:none!important}
+.crop-tools{display:grid;gap:4px;padding:0 10px 10px}
+.crop-tools button{width:100%;font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--accent);border-radius:8px;padding:7px 6px;cursor:pointer}
+.scan-state{font-size:12px;color:var(--muted);min-height:1.5em}
+.crop-overlay{position:fixed;inset:0;background:#000b;z-index:25;display:flex;align-items:center;justify-content:center;padding:12px}
+.crop-dialog{width:min(960px,100%);max-height:calc(100dvh - 24px);max-height:min(95vh,calc(100dvh - 24px));overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 12px 45px #0007;color:var(--ink)}
+.crop-dialog h2{font-size:20px;margin:0}
+.crop-dialog p{margin:5px 0 12px;color:var(--muted)}
+.crop-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,.62fr);align-items:start;gap:14px}
+.crop-view{display:flex;justify-content:center;align-items:center;background:#181b1b;border-radius:10px;padding:6px;overflow:hidden}
+#crop-canvas{max-width:100%;height:auto;max-height:55vh;touch-action:none;display:block;outline-offset:3px;cursor:crosshair}
+#crop-canvas:focus-visible{outline:2px solid var(--accent)}
+.crop-preview{min-width:0;text-align:center}
+.crop-preview h3{font-size:14px;margin:2px 0 8px}
+#crop-preview{max-width:100%;max-height:45vh;width:auto;height:auto;border:1px solid var(--line);background:white;object-fit:contain}
+.crop-options,.crop-actions,.crop-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.crop-options label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.crop-options select{width:auto;max-width:100%}
+.crop-corners{display:flex;gap:4px;flex-wrap:wrap;margin-top:10px}
+.crop-corners button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.crop-foot{justify-content:space-between}
+#crop-message{font-size:13px;color:var(--accent);min-height:1.5em}
+@media(max-width:640px){
+ .crop-grid{grid-template-columns:1fr;gap:8px}
+ #crop-canvas{max-height:50vh}
+ #crop-preview{max-height:24vh}
+ .crop-dialog{padding:12px}
+ .crop-preview h3{margin:0 0 4px}
+ .crop-actions .btn,.crop-foot .btn{min-height:42px}
+}
 </style>
 </head>
 <body>
 <main>
   <header>
     <h1>Scan ảnh thành PDF</h1>
-    <p>Chọn hoặc kéo thả nhiều ảnh chụp tài liệu, sắp xếp lại, rồi xuất thành một file PDF.</p>
+    <p>Chọn hoặc chụp ảnh tài liệu. App tự tìm bốn góc giấy, làm phẳng phối cảnh; bạn có thể chỉnh khung nếu cần rồi xuất PDF.</p>
   </header>
 
   <div class="drop" id="drop" role="button" tabindex="0">
@@ -118,21 +147,91 @@ select,input[type=text]{font:inherit;color:var(--ink);background:var(--bg);borde
     <button class="btn primary" id="go" type="button" disabled>Tải PDF</button>
   </div>
 </main>
+<div id="crop-editor" class="crop-overlay" role="dialog" aria-modal="true" aria-labelledby="crop-heading" hidden>
+  <section class="crop-dialog">
+    <h2 id="crop-heading">Chỉnh khung tài liệu</h2>
+    <p>Kéo bốn điểm 1–4 đến đúng góc tờ giấy (theo chiều kim đồng hồ). Khu vực ngoài khung sẽ được loại bỏ.</p>
+    <div class="crop-grid">
+      <div>
+        <div class="crop-view"><canvas id="crop-canvas" tabindex="0" role="img" aria-label="Ảnh gốc và bốn góc chỉnh khung; chạm kéo hoặc chọn góc rồi dùng phím mũi tên"></canvas></div>
+        <div class="crop-corners" aria-label="Chọn góc để chỉnh bằng phím">
+          <button type="button" class="btn" data-corner="0" aria-pressed="true">1 · Trên trái</button>
+          <button type="button" class="btn" data-corner="1" aria-pressed="false">2 · Trên phải</button>
+          <button type="button" class="btn" data-corner="2" aria-pressed="false">3 · Dưới phải</button>
+          <button type="button" class="btn" data-corner="3" aria-pressed="false">4 · Dưới trái</button>
+        </div>
+      </div>
+      <div class="crop-preview"><h3>Xem trước ảnh làm phẳng</h3><canvas id="crop-preview" aria-label="Ảnh tài liệu sau khi làm phẳng"></canvas></div>
+    </div>
+    <div class="crop-options">
+      <label>Hướng giấy
+        <select id="crop-orientation"><option value="auto">Tự động</option><option value="portrait">Dọc</option><option value="landscape">Ngang</option></select>
+      </label>
+      <span id="crop-paper" class="scan-state"></span>
+    </div>
+    <div class="crop-actions">
+      <button class="btn" id="crop-auto" type="button">Tự tìm góc giấy</button>
+      <button class="btn" id="crop-reset" type="button">Đặt lại khung</button>
+      <button class="btn" id="crop-original" type="button">Giữ ảnh gốc</button>
+    </div>
+    <p id="crop-message" role="status" aria-live="polite"></p>
+    <div class="crop-foot">
+      <button class="btn" id="crop-cancel" type="button">Hủy</button>
+      <button class="btn primary" id="crop-apply" type="button">Áp dụng khung</button>
+    </div>
+  </section>
+</div>
 
 <!-- jsPDF 2.5.1: bản gốc từ CDN, được đóng gói để dùng offline và không bắt buộc tải từ bên thứ ba. -->
 <script src="./vendor/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk"></script>
+<script src="./scan-geometry.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const fileIn = $('#file'), drop = $('#drop'), list = $('#list'), go = $('#go'), share = $('#share');
-let pages = [], uid = 0;
+const geometry = window.ScanGeometry;
+let pages = [], uid = 0, busy = false;
+let scanQueue = Promise.resolve();
+
+function refreshThumb(p){
+  if (!p.corners) { p.thumb = null; return; }
+  if(!p.img)return;
+  try {
+    const cv=geometry.rectify(p.img,p.corners,$('#fmt').value,p.orientation,320);
+    p.thumb=cv.toDataURL('image/jpeg',.84); cv.width=cv.height=1;
+  } catch(e){ p.thumb=null; }
+}
+function releaseImage(p){p.img=null;p.imgPromise=null;}
+function enqueueScan(p){
+  // Do one small detection at a time to keep mobile memory/CPU bounded.
+  p.scanPromise=scanQueue=scanQueue.catch(()=>{}).then(async()=>{
+    if(!pages.includes(p)||p.scanState!=='pending')return;
+    await new Promise(r=>setTimeout(r,0));
+    try {
+      const im=await loadImg(p); if(!pages.includes(p)||p.scanState!=='pending')return;
+      const result=geometry.detect(im);
+      if(result){p.corners=result.corners;p.scanState='auto';refreshThumb(p);}
+      else p.scanState='original';
+    }catch(e){if(pages.includes(p))p.scanState='original';}
+    finally{releaseImage(p);}
+    if(pages.includes(p))render();
+  });
+}
+function scanLabel(p){
+  if(p.scanState==='pending')return 'Đang tìm góc giấy…';
+  if(p.scanState==='auto')return '✓ Đã nhận diện bốn góc';
+  if(p.scanState==='manual')return '✓ Đã chỉnh khung';
+  return 'Ảnh gốc · bấm chỉnh khung nếu cần';
+}
 
 function status(msg, err){ const s=$('#status'); s.textContent=msg; s.classList.toggle('err', !!err); }
 
 function addFiles(files){
+  if (busy) return;
   let n = 0;
   for (const f of files){
     if (!f.type.startsWith('image/')) continue;
-    pages.push({ id: ++uid, name: f.name, url: URL.createObjectURL(f), rot: 0, img: null });
+    const p={ id: ++uid, name: f.name, url: URL.createObjectURL(f), rot: 0, img: null, corners:null, thumb:null, orientation:'auto', scanState:'pending' };
+    pages.push(p);enqueueScan(p);
     n++;
   }
   if (!n && files.length) status('Chỉ nhận file ảnh.', true);
@@ -151,7 +250,7 @@ drop.ondragleave = () => drop.classList.remove('on');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('on'); addFiles(e.dataTransfer.files); };
 
 $('#clear').onclick = () => {
-  if (!pages.length) return;
+  if (busy || !pages.length) return;
   pages.forEach(p => URL.revokeObjectURL(p.url));
   pages = []; status(''); render();
 };
@@ -161,25 +260,29 @@ function render(){
   pages.forEach((p, i) => {
     const li = document.createElement('li');
     li.innerHTML = `
-      <div class="thumb"><img alt="" src="${p.url}" style="transform:rotate(${p.rot}deg)"></div>
+      <div class="thumb"><img alt="" src="${p.thumb || p.url}" style="transform:rotate(${p.rot}deg)"></div>
       <div class="meta"><span class="num">${i+1}</span><span class="fn"></span></div>
       <div class="acts">
         <button type="button" data-a="up" title="Lên" aria-label="Chuyển lên">↑</button>
         <button type="button" data-a="down" title="Xuống" aria-label="Chuyển xuống">↓</button>
         <button type="button" data-a="rot" title="Xoay 90°" aria-label="Xoay 90 độ">⟳</button>
         <button type="button" data-a="del" class="del" title="Xóa" aria-label="Xóa trang">✕</button>
-      </div>`;
+      </div>
+      <div class="crop-tools"><span class="scan-state"></span><button type="button" data-a="crop" aria-label="Chỉnh khung trang ${i+1}">Chỉnh khung · làm phẳng</button></div>`;
+    li.querySelector('.scan-state').textContent=scanLabel(p);
     li.querySelector('.fn').textContent = p.name;
     li.querySelectorAll('button').forEach(b => b.onclick = () => act(i, b.dataset.a));
     list.appendChild(li);
   });
   $('#count').textContent = pages.length + ' trang';
   $('#empty').hidden = pages.length > 0;
-  go.disabled = share.disabled = pages.length === 0;
+  go.disabled = share.disabled = busy || pages.length === 0;
 }
 
 function act(i, a){
-  const p = pages[i];
+  if(busy)return;
+  const p=pages[i];
+  if(a==='crop'){openEditor(p);return;}
   if (a === 'up' && i > 0) [pages[i-1], pages[i]] = [pages[i], pages[i-1]];
   if (a === 'down' && i < pages.length - 1) [pages[i+1], pages[i]] = [pages[i], pages[i+1]];
   if (a === 'rot') p.rot = (p.rot + 90) % 360;
@@ -189,13 +292,157 @@ function act(i, a){
 
 function loadImg(p){
   if (p.img) return Promise.resolve(p.img);
-  return new Promise((res, rej) => {
+  if(p.imgPromise)return p.imgPromise;
+  p.imgPromise=new Promise((res, rej) => {
     const im = new Image();
     im.onload = () => { p.img = im; res(im); };
     im.onerror = () => rej(new Error('Không đọc được ảnh "' + p.name + '"'));
     im.src = p.url;
   });
+  p.imgPromise.catch(()=>{p.imgPromise=null;});
+  return p.imgPromise;
 }
+
+// Crop editor: normalized corner coordinates refer to the original image,
+// independent of rotation and viewport. Only Apply commits the change.
+let editor=null,previewTimer=0,priorFocus=null;
+const ec=$('#crop-canvas'),ep=$('#crop-preview'),modal=$('#crop-editor');
+const cloneCorners=q=>q.map(v=>({x:v.x,y:v.y}));
+const clip=(v,a,b)=>Math.max(a,Math.min(b,v));
+const msg=s=>$('#crop-message').textContent=s;
+function editorSelect(i){
+  if(!editor)return;
+  editor.active=i;
+  document.querySelectorAll('[data-corner]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.corner===i)));
+}
+function renderEditor(){
+  if(!editor)return;
+  const {img,q,box,active}=editor,c=ec.getContext('2d'),{x,y,w,h}=box;
+  c.clearRect(0,0,ec.width,ec.height);c.fillStyle='#101212';c.fillRect(0,0,ec.width,ec.height);
+  c.drawImage(img,x,y,w,h);
+  const pts=q.map(p=>({x:x+p.x*w,y:y+p.y*h}));
+  c.fillStyle='#0008';c.beginPath();c.rect(x,y,w,h);c.moveTo(pts[0].x,pts[0].y);for(let i=1;i<4;i++)c.lineTo(pts[i].x,pts[i].y);c.closePath();c.fill('evenodd');
+  c.beginPath();c.moveTo(pts[0].x,pts[0].y);for(let i=1;i<4;i++)c.lineTo(pts[i].x,pts[i].y);c.closePath();
+  c.strokeStyle='#69e0bb';c.lineWidth=3;c.stroke();
+  const pxPerCss=ec.width/Math.max(1,ec.getBoundingClientRect().width);
+  const radius=Math.max(10,Math.min(22,11*pxPerCss));
+  pts.forEach((p,i)=>{
+    c.beginPath();c.arc(p.x,p.y,radius,0,Math.PI*2);
+    c.fillStyle=i===active?'#f9db75':'#2f5d50';c.fill();
+    c.strokeStyle='#fff';c.lineWidth=2.5;c.stroke();c.fillStyle=i===active?'#152019':'#fff';
+    c.font='bold '+Math.round(radius*1.2)+'px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(String(i+1),p.x,p.y);
+  });
+  clearTimeout(previewTimer);
+  previewTimer=setTimeout(()=>{
+    if(!editor)return;
+    try{
+      const cv=geometry.rectify(editor.img,editor.q,$('#fmt').value,$('#crop-orientation').value,360);
+      ep.width=cv.width;ep.height=cv.height;ep.getContext('2d').drawImage(cv,0,0);cv.width=cv.height=1;
+      $('#crop-apply').disabled=false;
+    }catch(e){$('#crop-apply').disabled=true;msg('Khung chưa hợp lệ. Hãy chỉnh bốn điểm và thử lại.');}
+  },95);
+}
+async function openEditor(p){
+  if(editor||busy)return;
+  status('Đang mở khung ảnh…');
+  try{
+    // Let pending detection finish; don't race the automatic first pass.
+    await p.scanPromise;
+    if(!pages.includes(p))return;
+    const img=await loadImg(p);
+    if(!pages.includes(p)||editor)return;
+    priorFocus=document.activeElement;
+    const scale=Math.min(1,900/Math.max(img.naturalWidth,img.naturalHeight));
+    const w=Math.max(1,Math.round(img.naturalWidth*scale)),h=Math.max(1,Math.round(img.naturalHeight*scale)),pad=38;
+    ec.width=w+pad*2;ec.height=h+pad*2;
+    editor={p,img,q:cloneCorners(p.corners||geometry.full()),box:{x:pad,y:pad,w,h},active:0,drag:null,oldOverflow:document.body.style.overflow};
+    $('#crop-orientation').value=p.orientation||'auto';
+    $('#crop-paper').textContent='Khổ '+($('#fmt').value==='letter'?'Letter':'A4');
+    modal.hidden=false;document.body.style.overflow='hidden';status('');
+    editorSelect(0);msg(p.corners?'Điều chỉnh vị trí các điểm nếu cần.':'Chưa có khung chắc chắn. Kéo bốn điểm vào góc giấy hoặc giữ ảnh gốc.');
+    renderEditor();ec.focus();
+  }catch(e){status('Không mở được ảnh: '+e.message,true);}
+}
+function closeEditor(){
+  if(!editor)return;
+  clearTimeout(previewTimer);document.body.style.overflow=editor.oldOverflow;
+  releaseImage(editor.p);editor=null;modal.hidden=true;ec.width=ec.height=1;ep.width=ep.height=1;
+  if(priorFocus&&document.contains(priorFocus))priorFocus.focus();
+}
+function pointFromEvent(e){
+  const r=ec.getBoundingClientRect(),b=editor.box;
+  return {x:clip(((e.clientX-r.left)*ec.width/r.width-b.x)/b.w,0,1), y:clip(((e.clientY-r.top)*ec.height/r.height-b.y)/b.h,0,1)};
+}
+function moveCorner(i,p){
+  const q=cloneCorners(editor.q);q[i]=p;
+  if(geometry.valid(q)){
+    try{geometry.homography(q);editor.q=q;renderEditor();return true;}catch(e){}
+  }
+  msg('Không thể đưa góc qua cạnh đối diện. Giữ bốn điểm theo đúng thứ tự.');return false;
+}
+ec.addEventListener('pointerdown',e=>{
+  if(!editor)return; e.preventDefault();
+  const r=ec.getBoundingClientRect(),b=editor.box;
+  let best=Infinity,k=-1;
+  editor.q.forEach((p,i)=>{
+    const sx=r.left+(b.x+p.x*b.w)*r.width/ec.width,sy=r.top+(b.y+p.y*b.h)*r.height/ec.height;
+    const d=Math.hypot(sx-e.clientX,sy-e.clientY);if(d<best){best=d;k=i;}
+  });
+  if(best>45)return;editorSelect(k);editor.drag=e.pointerId;ec.setPointerCapture(e.pointerId);ec.focus();renderEditor();
+});
+ec.addEventListener('pointermove',e=>{
+  if(!editor||editor.drag!==e.pointerId)return;e.preventDefault();moveCorner(editor.active,pointFromEvent(e));
+});
+function endDrag(e){if(editor&&editor.drag===e.pointerId)editor.drag=null;}
+ec.addEventListener('pointerup',endDrag);ec.addEventListener('pointercancel',endDrag);ec.addEventListener('lostpointercapture',endDrag);
+ec.addEventListener('keydown',e=>{
+  if(!editor)return;
+  const keys={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+  if(!(e.key in keys))return;e.preventDefault();
+  const [dx,dy]=keys[e.key],p=editor.q[editor.active],step=e.shiftKey?.02:.004;
+  moveCorner(editor.active,{x:clip(p.x+dx*step,0,1),y:clip(p.y+dy*step,0,1)});
+});
+document.querySelectorAll('[data-corner]').forEach(b=>b.onclick=()=>{editorSelect(+b.dataset.corner);renderEditor();ec.focus();});
+$('#crop-orientation').onchange=renderEditor;
+$('#crop-auto').onclick=()=>{
+  if(!editor)return;
+  const r=geometry.detect(editor.img);
+  if(r){editor.q=cloneCorners(r.corners);msg('Đã nhận diện bốn góc. Kiểm tra và áp dụng khung.');renderEditor();}
+  else msg('Không tìm được đủ bốn góc đáng tin cậy. Khung hiện tại được giữ; bạn có thể tự kéo điểm.');
+};
+$('#crop-reset').onclick=()=>{if(editor){editor.q=geometry.full();$('#crop-orientation').value='auto';msg('Đặt lại khung toàn bộ ảnh.');renderEditor();}};
+$('#crop-original').onclick=()=>{
+  if(!editor)return;const p=editor.p;p.corners=null;p.thumb=null;p.orientation='auto';p.scanState='original';closeEditor();render();
+};
+$('#crop-cancel').onclick=closeEditor;
+$('#crop-apply').onclick=()=>{
+  if(!editor)return;
+  if(!geometry.valid(editor.q)){msg('Hãy chỉnh lại bốn góc.');return;}
+  try{geometry.homography(editor.q);}catch(e){msg(e.message);return;}
+  const p=editor.p;p.corners=cloneCorners(editor.q);p.orientation=$('#crop-orientation').value;p.scanState='manual';refreshThumb(p);
+  closeEditor();render();
+};
+document.addEventListener('keydown',e=>{
+  if(!editor)return;
+  if(e.key==='Escape'){e.preventDefault();closeEditor();return;}
+  if(e.key==='Tab'){
+    const nodes=[...modal.querySelectorAll('button:not(:disabled),select,canvas[tabindex]')],first=nodes[0],last=nodes[nodes.length-1];
+    if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+    else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+  }
+});
+$('#fmt').addEventListener('change',()=>{
+  if(busy)return;
+  // Refresh only the small preview, with no retained full-size decoded photos.
+  for(const p of pages)if(p.corners){
+    scanQueue=scanQueue.catch(()=>{}).then(async()=>{
+      if(!pages.includes(p)||busy||editor?.p===p)return;
+      try{await loadImg(p);if(pages.includes(p))refreshThumb(p);}catch(e){}
+      finally{if(editor?.p!==p)releaseImage(p);}
+      if(pages.includes(p)&&!editor)render();
+    });
+  }
+});
 
 // Làm rõ kiểu scan: chuyển xám, căn mức sáng theo phân vị 2%–98%
 function toBW(x, w, h){
@@ -217,9 +464,12 @@ function toBW(x, w, h){
   x.putImageData(img, 0, 0);
 }
 
-function toCanvas(img, rot, bw){
-  const scale = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
-  const dw = img.naturalWidth * scale, dh = img.naturalHeight * scale;
+function toCanvas(img, rot, bw, p, fmt){
+  const flat=p&&p.corners?geometry.rectify(img,p.corners,fmt,p.orientation,2400):null;
+  if(flat)img=flat;
+  const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+  const scale = Math.min(1, 2400 / Math.max(iw,ih));
+  const dw = iw * scale, dh = ih * scale;
   const swap = rot % 180 !== 0;
   const c = document.createElement('canvas');
   c.width = Math.round(swap ? dh : dw); c.height = Math.round(swap ? dw : dh);
@@ -230,6 +480,7 @@ function toCanvas(img, rot, bw){
   x.drawImage(img, -dw / 2, -dh / 2, dw, dh);
   x.setTransform(1, 0, 0, 1, 0, 0);
   if (bw) toBW(x, c.width, c.height);
+  if(flat)flat.width=flat.height=1;
   return c;
 }
 
@@ -243,8 +494,9 @@ async function buildPdf(){
   let doc = null;
   for (let i = 0; i < pages.length; i++){
     status(`Đang xử lý trang ${i+1}/${pages.length}…`);
-    const img = await loadImg(pages[i]);
-    const cv = toCanvas(img, pages[i].rot, bw);
+    await pages[i].scanPromise;
+    const pg=pages[i],img=await loadImg(pg);
+    const cv=toCanvas(img,pg.rot,bw,pg,fmt);
     const data = cv.toDataURL('image/jpeg', q);
     const ar = cv.width / cv.height;
     const land = ar > 1;
@@ -256,14 +508,15 @@ async function buildPdf(){
     let w = aw, h = aw / ar;
     if (h > ah){ h = ah; w = ah * ar; }
     doc.addImage(data, 'JPEG', (W - w) / 2, (H - h) / 2, w, h);
+    cv.width=cv.height=1;releaseImage(pg);
     await nextFrame();
   }
   return { doc, fname };
 }
 
 async function run(mode){
-  if (!pages.length) return;
-  go.disabled = share.disabled = true;
+  if (!pages.length||busy) return;
+  busy=true;go.disabled = share.disabled = true;
   try {
     status('Đang tạo PDF…');
     const { doc, fname } = await buildPdf();
@@ -287,7 +540,7 @@ async function run(mode){
   } catch (e) {
     status('Lỗi: ' + e.message, true);
   } finally {
-    go.disabled = share.disabled = pages.length === 0;
+    busy=false;go.disabled = share.disabled = pages.length === 0;
   }
 }
 

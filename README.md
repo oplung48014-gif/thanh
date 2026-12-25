@@ -9,6 +9,7 @@ framework, npm hay dịch vụ xử lý ảnh.
 index.html
 manifest.webmanifest
 sw.js
+scan-geometry.js
 .nojekyll
 icons/icon-192.png
 icons/icon-512.png
@@ -40,7 +41,19 @@ README.md
 - Chọn nhiều ảnh hoặc kéo thả; nút **Chụp ảnh bằng camera** yêu cầu camera
   sau trên thiết bị di động nếu trình duyệt hỗ trợ. Có thể chụp từng trang.
 - Bấm ↑ / ↓ để sắp xếp, ⟳ để xoay 90°, ✕ để xóa.
+- App tự tìm bốn góc tờ giấy khi ảnh có viền đủ rõ. **Chỉnh khung · làm phẳng**
+  mở ảnh gốc và bản xem trước đã làm phẳng. Kéo bốn điểm đúng góc giấy,
+  chọn hướng giấy Tự động/Dọc/Ngang, rồi **Áp dụng khung**. Có thể chọn
+  từng góc và dùng phím mũi tên (Shift để tăng bước). **Tự tìm góc giấy**
+  thử lại nhận diện; **Đặt lại khung** đưa bốn điểm về mép ảnh; **Giữ ảnh gốc**
+  bỏ vùng cắt; **Hủy** không thay đổi trang. Ảnh gốc luôn được giữ để chỉnh lại.
+- Nếu ảnh không có đủ bốn mép rõ, app giữ ảnh gốc thay vì cắt nhầm. Chụp đủ
+  bốn góc trên nền có màu tương phản, tránh lóa, bóng tối và đồ vật che mép.
+  Việc làm phẳng dùng biến đổi phối cảnh bốn điểm (homography), không chỉ
+  cắt hình chữ nhật và không tự nắn giấy bị cong thật.
 - Chọn khổ A4/Letter, chất lượng ảnh, tên file và tùy chọn làm rõ đen trắng.
+  Khung đã chỉnh được đưa về tỷ lệ giấy được chọn; có thể chọn hướng thủ công
+  nếu tự động đoán sai. Nút xoay vẫn xoay bản tài liệu sau khi làm phẳng.
 - Bấm **Tải PDF** hoặc **Chia sẻ PDF**. Web Share chỉ hoạt động trên trình
   duyệt hỗ trợ chia sẻ file; nếu không, tải PDF rồi gửi như bình thường.
 
@@ -64,6 +77,6 @@ và thông báo bản quyền nằm sẵn trong đầu file thư viện.
 
 Nguồn: https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
 
-Khi cập nhật app hoặc asset, hãy tăng hậu tố phiên bản `v1` trong `sw.js`
-(ví dụ `v2`) rồi commit tất cả file thay đổi cùng lúc. Trình duyệt sẽ tải
+Khi cập nhật app hoặc asset, hãy tăng hậu tố phiên bản `v2` trong `sw.js`
+(ví dụ `v3`) rồi commit tất cả file thay đổi cùng lúc. Trình duyệt sẽ tải
 cache mới và xóa cache cũ thuộc riêng app khi service worker kích hoạt.
