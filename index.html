@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scan ảnh thành PDF</title>
+<meta name="theme-color" content="#2f5d50">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Scan PDF">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+<style>
+:root{
+  --bg:#f4f2ed;--panel:#fffdf9;--ink:#1d1b18;--muted:#6d685f;--line:#e2ddd2;
+  --accent:#2f5d50;--accent-ink:#ffffff;--danger:#9b3b2e;--drop:#eae6dc;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#161512;--panel:#201e19;--ink:#ece8df;--muted:#9f998c;--line:#37342c;
+    --accent:#7fb8a5;--accent-ink:#10201a;--danger:#e0826f;--drop:#26231d;color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#161512;--panel:#201e19;--ink:#ece8df;--muted:#9f998c;--line:#37342c;
+  --accent:#7fb8a5;--accent-ink:#10201a;--danger:#e0826f;--drop:#26231d;color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  padding:24px max(16px,env(safe-area-inset-left,0px)) 40px max(16px,env(safe-area-inset-right,0px));}
+main{max-width:860px;margin:0 auto;display:grid;gap:20px}
+header h1{margin:0;font-size:22px;letter-spacing:-.01em}
+header p{margin:4px 0 0;color:var(--muted)}
+.drop{border:1.5px dashed var(--line);background:var(--drop);border-radius:14px;padding:28px 16px;text-align:center;cursor:pointer;color:var(--muted);transition:border-color .15s}
+.drop.on,.drop:hover{border-color:var(--accent);color:var(--ink)}
+.drop strong{color:var(--ink);font-weight:600}
+.btn{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:9px;padding:8px 14px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.bar .count{color:var(--muted);font-variant-numeric:tabular-nums}
+ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+li{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg);min-width:0}
+.thumb{aspect-ratio:3/4;display:flex;align-items:center;justify-content:center;background:#fff;overflow:hidden}
+.thumb img{max-width:100%;max-height:100%;transition:transform .2s}
+.meta{display:flex;gap:8px;align-items:center;padding:8px 10px 0;font-size:13px;min-width:0}
+.num{font-weight:600;font-variant-numeric:tabular-nums;color:var(--accent)}
+.fn{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acts{display:flex;gap:4px;padding:8px 10px 10px}
+.acts button{flex:1;font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:7px;padding:4px 0;cursor:pointer}
+.acts button:hover{border-color:var(--accent)}
+.acts button.del:hover{border-color:var(--danger);color:var(--danger)}
+.acts button:focus-visible{outline:2px solid var(--accent)}
+.empty{color:var(--muted);text-align:center;padding:24px 0}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;align-items:end}
+label.f{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+select,input[type=text]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+.check{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#status{color:var(--muted);font-size:14px;min-height:1.5em}
+#status.err{color:var(--danger)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Scan ảnh thành PDF</h1>
+    <p>Chọn hoặc kéo thả nhiều ảnh chụp tài liệu, sắp xếp lại, rồi xuất thành một file PDF.</p>
+  </header>
+
+  <div class="drop" id="drop" role="button" tabindex="0">
+    <strong>Chọn ảnh hoặc kéo thả vào đây</strong><br>
+    <span>JPG, PNG, HEIC đã được trình duyệt hỗ trợ · có thể chọn nhiều ảnh cùng lúc</span>
+  </div>
+  <input type="file" id="file" accept="image/*" multiple hidden>
+  <button class="btn" id="camera" type="button">Chụp ảnh bằng camera</button>
+  <input type="file" id="camera-file" accept="image/*" capture="environment" hidden>
+
+  <section class="panel">
+    <div class="bar">
+      <span class="count" id="count">0 trang</span>
+      <button class="btn" id="clear" type="button">Xóa tất cả</button>
+    </div>
+    <p class="empty" id="empty">Chưa có ảnh nào.</p>
+    <ul id="list"></ul>
+  </section>
+
+  <section class="panel opts">
+    <label class="f">Khổ giấy
+      <select id="fmt">
+        <option value="a4">A4</option>
+        <option value="letter">Letter</option>
+      </select>
+    </label>
+    <label class="f">Chất lượng ảnh
+      <select id="q">
+        <option value="0.92">Cao</option>
+        <option value="0.8" selected>Vừa (khuyên dùng)</option>
+        <option value="0.6">Nhẹ (file nhỏ)</option>
+      </select>
+    </label>
+    <label class="f">Tên file
+      <input type="text" id="fname" value="tai-lieu" maxlength="80">
+    </label>
+    <label class="check"><input type="checkbox" id="bw" checked> Làm rõ như bản scan (đen trắng)</label>
+  </section>
+
+  <div class="foot">
+    <p id="status" role="status" aria-live="polite"></p>
+    <button class="btn" id="share" type="button" disabled>Chia sẻ PDF</button>
+    <button class="btn primary" id="go" type="button" disabled>Tải PDF</button>
+  </div>
+</main>
+
+<!-- jsPDF 2.5.1: bản gốc từ CDN, được đóng gói để dùng offline và không bắt buộc tải từ bên thứ ba. -->
+<script src="./vendor/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk"></script>
+<script>
+const $ = s => document.querySelector(s);
+const fileIn = $('#file'), drop = $('#drop'), list = $('#list'), go = $('#go'), share = $('#share');
+let pages = [], uid = 0;
+
+function status(msg, err){ const s=$('#status'); s.textContent=msg; s.classList.toggle('err', !!err); }
+
+function addFiles(files){
+  let n = 0;
+  for (const f of files){
+    if (!f.type.startsWith('image/')) continue;
+    pages.push({ id: ++uid, name: f.name, url: URL.createObjectURL(f), rot: 0, img: null });
+    n++;
+  }
+  if (!n && files.length) status('Chỉ nhận file ảnh.', true);
+  else status('');
+  render();
+}
+
+fileIn.onchange = e => { addFiles(e.target.files); fileIn.value = ''; };
+const cameraIn = $('#camera-file');
+$('#camera').onclick = () => cameraIn.click();
+cameraIn.onchange = e => { addFiles(e.target.files); cameraIn.value = ''; };
+drop.onclick = () => fileIn.click();
+drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileIn.click(); } };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('on'); };
+drop.ondragleave = () => drop.classList.remove('on');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('on'); addFiles(e.dataTransfer.files); };
+
+$('#clear').onclick = () => {
+  if (!pages.length) return;
+  pages.forEach(p => URL.revokeObjectURL(p.url));
+  pages = []; status(''); render();
+};
+
+function render(){
+  list.innerHTML = '';
+  pages.forEach((p, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = `
+      <div class="thumb"><img alt="" src="${p.url}" style="transform:rotate(${p.rot}deg)"></div>
+      <div class="meta"><span class="num">${i+1}</span><span class="fn"></span></div>
+      <div class="acts">
+        <button type="button" data-a="up" title="Lên" aria-label="Chuyển lên">↑</button>
+        <button type="button" data-a="down" title="Xuống" aria-label="Chuyển xuống">↓</button>
+        <button type="button" data-a="rot" title="Xoay 90°" aria-label="Xoay 90 độ">⟳</button>
+        <button type="button" data-a="del" class="del" title="Xóa" aria-label="Xóa trang">✕</button>
+      </div>`;
+    li.querySelector('.fn').textContent = p.name;
+    li.querySelectorAll('button').forEach(b => b.onclick = () => act(i, b.dataset.a));
+    list.appendChild(li);
+  });
+  $('#count').textContent = pages.length + ' trang';
+  $('#empty').hidden = pages.length > 0;
+  go.disabled = share.disabled = pages.length === 0;
+}
+
+function act(i, a){
+  const p = pages[i];
+  if (a === 'up' && i > 0) [pages[i-1], pages[i]] = [pages[i], pages[i-1]];
+  if (a === 'down' && i < pages.length - 1) [pages[i+1], pages[i]] = [pages[i], pages[i+1]];
+  if (a === 'rot') p.rot = (p.rot + 90) % 360;
+  if (a === 'del'){ URL.revokeObjectURL(p.url); pages.splice(i, 1); }
+  render();
+}
+
+function loadImg(p){
+  if (p.img) return Promise.resolve(p.img);
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => { p.img = im; res(im); };
+    im.onerror = () => rej(new Error('Không đọc được ảnh "' + p.name + '"'));
+    im.src = p.url;
+  });
+}
+
+// Làm rõ kiểu scan: chuyển xám, căn mức sáng theo phân vị 2%–98%
+function toBW(x, w, h){
+  const img = x.getImageData(0, 0, w, h), d = img.data, n = w * h;
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < d.length; i += 4){
+    const l = ((d[i]*299 + d[i+1]*587 + d[i+2]*114) / 1000) | 0;
+    d[i] = d[i+1] = d[i+2] = l; hist[l]++;
+  }
+  let acc = 0, lo = 0, hi = 255; const cl = n * 0.02, ch = n * 0.98;
+  for (let v = 0; v < 256; v++){ acc += hist[v]; if (acc >= cl){ lo = v; break; } }
+  acc = 0;
+  for (let v = 0; v < 256; v++){ acc += hist[v]; if (acc >= ch){ hi = v; break; } }
+  const k = 255 / Math.max(1, hi - lo);
+  for (let i = 0; i < d.length; i += 4){
+    let v = (d[i] - lo) * k; v = v < 0 ? 0 : v > 255 ? 255 : v;
+    d[i] = d[i+1] = d[i+2] = v;
+  }
+  x.putImageData(img, 0, 0);
+}
+
+function toCanvas(img, rot, bw){
+  const scale = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
+  const dw = img.naturalWidth * scale, dh = img.naturalHeight * scale;
+  const swap = rot % 180 !== 0;
+  const c = document.createElement('canvas');
+  c.width = Math.round(swap ? dh : dw); c.height = Math.round(swap ? dw : dh);
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.translate(c.width / 2, c.height / 2);
+  x.rotate(rot * Math.PI / 180);
+  x.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  if (bw) toBW(x, c.width, c.height);
+  return c;
+}
+
+const nextFrame = () => new Promise(r => setTimeout(r, 0));
+
+async function buildPdf(){
+  const fmt = $('#fmt').value, q = +$('#q').value, bw = $('#bw').checked, m = 8;
+  const base = fmt === 'letter' ? [215.9, 279.4] : [210, 297];
+  const fname = ($('#fname').value || 'tai-lieu').replace(/[\\/:*?"<>|]/g, '').trim() || 'tai-lieu';
+  const { jsPDF } = window.jspdf;
+  let doc = null;
+  for (let i = 0; i < pages.length; i++){
+    status(`Đang xử lý trang ${i+1}/${pages.length}…`);
+    const img = await loadImg(pages[i]);
+    const cv = toCanvas(img, pages[i].rot, bw);
+    const data = cv.toDataURL('image/jpeg', q);
+    const ar = cv.width / cv.height;
+    const land = ar > 1;
+    const [W, H] = land ? [base[1], base[0]] : base;
+    const o = land ? 'l' : 'p';
+    if (!doc) doc = new jsPDF({ unit: 'mm', format: [W, H], orientation: o });
+    else doc.addPage([W, H], o);
+    const aw = W - 2*m, ah = H - 2*m;
+    let w = aw, h = aw / ar;
+    if (h > ah){ h = ah; w = ah * ar; }
+    doc.addImage(data, 'JPEG', (W - w) / 2, (H - h) / 2, w, h);
+    await nextFrame();
+  }
+  return { doc, fname };
+}
+
+async function run(mode){
+  if (!pages.length) return;
+  go.disabled = share.disabled = true;
+  try {
+    status('Đang tạo PDF…');
+    const { doc, fname } = await buildPdf();
+    if (mode === 'share'){
+      const file = new File([doc.output('blob')], fname + '.pdf', { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })){
+        try {
+          await navigator.share({ files: [file], title: fname });
+          status('Đã mở menu chia sẻ.');
+        } catch (e) {
+          if (e.name === 'AbortError') status('Đã hủy chia sẻ.');
+          else throw e;
+        }
+      } else {
+        status('Máy này không hỗ trợ chia sẻ file. Ní bấm "Tải PDF" rồi gửi file đã tải.', true);
+      }
+      return;
+    }
+    doc.save(fname + '.pdf');
+    status(`Xong! Đã tạo ${fname}.pdf với ${pages.length} trang.`);
+  } catch (e) {
+    status('Lỗi: ' + e.message, true);
+  } finally {
+    go.disabled = share.disabled = pages.length === 0;
+  }
+}
+
+go.onclick = () => run('download');
+share.onclick = () => run('share');
+
+render();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' })
+      .catch(error => console.warn('Không thể bật chế độ offline:', error));
+  });
+}
+</script>
+</body>
+</html>

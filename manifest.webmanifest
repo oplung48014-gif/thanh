@@ -1,0 +1,26 @@
+{
+  "name": "Scan ảnh thành PDF",
+  "short_name": "Scan PDF",
+  "lang": "vi",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f2ed",
+  "theme_color": "#2f5d50",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "description": "Chuyển ảnh chụp thành PDF ngay trên thiết bị, kể cả khi ngoại tuyến."
+}
